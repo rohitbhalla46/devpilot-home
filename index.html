@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DevPilot — Your AI pair programmer</title>
+<meta name="description" content="DevPilot understands your code, finds bugs, and ships fixes as real diffs. Built for developers who ship.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#12161C;
+    --paper-2:#181D25;
+    --card:#1B212B;
+    --line:#2A313C;
+    --ink:#E8E6DE;
+    --ink-soft:#9AA2AD;
+    --ink-faint:#5C6673;
+    --added:#3FB68B;
+    --added-dim:#2A6B52;
+    --removed:#E2665A;
+    --removed-dim:#7A3C36;
+    --cursor:#F0B429;
+    --cursor-dim:#8A6A1E;
+    --radius:10px;
+    --shadow: 0 20px 60px -20px rgba(0,0,0,0.6);
+  }
+  [data-theme="light"]{
+    --paper:#F3F1EA;
+    --paper-2:#EAE7DD;
+    --card:#FFFFFF;
+    --line:#DDD8CA;
+    --ink:#14171B;
+    --ink-soft:#5C6470;
+    --ink-faint:#8C93A0;
+    --added:#1E8A63;
+    --added-dim:#BFE6D6;
+    --removed:#B93E32;
+    --removed-dim:#F2CFC9;
+    --cursor:#C6811A;
+    --cursor-dim:#F1DCA9;
+    --shadow: 0 20px 50px -25px rgba(20,23,27,0.25);
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html{scroll-behavior:smooth;}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:'Inter', system-ui, sans-serif;
+    -webkit-font-smoothing:antialiased;
+    transition:background .35s ease, color .35s ease;
+    overflow-x:hidden;
+  }
+  ::selection{ background:var(--cursor-dim); color:var(--ink); }
+  a{color:inherit; text-decoration:none;}
+  .mono{font-family:'JetBrains Mono', monospace;}
+  .display{font-family:'Space Grotesk', sans-serif;}
+  .wrap{max-width:1180px; margin:0 auto; padding:0 28px;}
+
+  :focus-visible{ outline:2px solid var(--cursor); outline-offset:3px; }
+
+  /* ---------- NAV ---------- */
+  header{
+    position:sticky; top:0; z-index:50;
+    background:color-mix(in srgb, var(--paper) 88%, transparent);
+    backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--line);
+  }
+  nav{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:16px 28px; max-width:1180px; margin:0 auto;
+  }
+  .logo{
+    display:flex; align-items:center; gap:8px;
+    font-family:'Space Grotesk', sans-serif; font-weight:700; font-size:18px; letter-spacing:-0.02em;
+  }
+  .logo .dot{
+    width:9px; height:9px; border-radius:2px; background:var(--cursor);
+    box-shadow:0 0 0 3px color-mix(in srgb, var(--cursor) 25%, transparent);
+    animation: blink 1.4s steps(1) infinite;
+  }
+  @keyframes blink{ 0%,49%{opacity:1;} 50%,100%{opacity:0.15;} }
+  .navlinks{ display:flex; align-items:center; gap:32px; }
+  .navlinks a{ font-size:14px; color:var(--ink-soft); transition:color .2s; }
+  .navlinks a:hover{ color:var(--ink); }
+  .navright{ display:flex; align-items:center; gap:14px; }
+  .theme-toggle{
+    width:38px; height:38px; border-radius:8px; border:1px solid var(--line);
+    background:var(--card); color:var(--ink-soft); cursor:pointer;
+    display:flex; align-items:center; justify-content:center; font-size:15px;
+    transition:all .2s;
+  }
+  .theme-toggle:hover{ color:var(--cursor); border-color:var(--cursor-dim); }
+  .btn{
+    font-family:'Inter', sans-serif; font-size:14px; font-weight:600;
+    padding:9px 16px; border-radius:8px; cursor:pointer; border:1px solid transparent;
+    display:inline-flex; align-items:center; gap:6px; transition:all .18s ease;
+  }
+  .btn-ghost{ color:var(--ink-soft); background:transparent; }
+  .btn-ghost:hover{ color:var(--ink); }
+  .btn-primary{
+    background:var(--cursor); color:#14171B; font-weight:700;
+  }
+  .btn-primary:hover{ transform:translateY(-1px); box-shadow:0 8px 24px -8px color-mix(in srgb, var(--cursor) 60%, transparent); }
+  .navlinks-mobile{ display:none; }
+
+  /* ---------- HERO ---------- */
+  .hero{
+    padding:96px 0 72px;
+    display:grid; grid-template-columns:1.05fr 1fr; gap:56px; align-items:center;
+  }
+  .eyebrow{
+    font-family:'JetBrains Mono', monospace; font-size:12.5px; color:var(--added);
+    display:flex; align-items:center; gap:8px; margin-bottom:20px; letter-spacing:0.02em;
+  }
+  .eyebrow::before{ content:"$"; color:var(--ink-faint); }
+  h1{
+    font-family:'Space Grotesk', sans-serif; font-weight:700;
+    font-size:clamp(34px, 4.6vw, 56px); line-height:1.06; letter-spacing:-0.025em;
+    margin-bottom:22px;
+  }
+  h1 .accent{ color:var(--cursor); }
+  .hero p.sub{
+    font-size:17px; line-height:1.6; color:var(--ink-soft); max-width:480px; margin-bottom:32px;
+  }
+  .hero-ctas{ display:flex; align-items:center; gap:16px; margin-bottom:8px; flex-wrap:wrap;}
+  .btn-lg{ padding:13px 22px; font-size:15px; border-radius:9px; }
+  .hero-note{ font-size:13px; color:var(--ink-faint); margin-top:14px; }
+
+  /* ---------- WORKSPACE CARD (signature element) ---------- */
+  .workspace{
+    background:var(--card); border:1px solid var(--line); border-radius:14px;
+    box-shadow:var(--shadow); overflow:hidden;
+  }
+  .ws-bar{
+    display:flex; align-items:center; gap:8px; padding:12px 16px;
+    border-bottom:1px solid var(--line); background:var(--paper-2);
+  }
+  .ws-dot{ width:9px; height:9px; border-radius:50%; background:var(--line); }
+  .ws-file{
+    margin-left:8px; font-family:'JetBrains Mono', monospace; font-size:12px; color:var(--ink-faint);
+  }
+  .ws-body{ padding:20px 20px 22px; font-family:'JetBrains Mono', monospace; font-size:13px; line-height:1.85; min-height:280px; }
+  .ws-line{ display:flex; gap:14px; opacity:0; transform:translateY(4px); animation:lineIn .45s ease forwards; }
+  .ws-num{ color:var(--ink-faint); width:16px; text-align:right; flex-shrink:0; user-select:none; }
+  .ws-code{ color:var(--ink-soft); white-space:pre; }
+  .tok-kw{ color:#7DA6E8; }
+  [data-theme="light"] .tok-kw{ color:#3B5FA5; }
+  .tok-fn{ color:#D9B85C; }
+  .ws-removed{ background:color-mix(in srgb, var(--removed) 14%, transparent); }
+  .ws-removed .ws-code{ color:var(--removed); text-decoration:line-through; text-decoration-color:color-mix(in srgb, var(--removed) 60%, transparent); }
+  .ws-added{ background:color-mix(in srgb, var(--added) 14%, transparent); }
+  .ws-added .ws-code{ color:var(--added); }
+  .ws-comment{ color:var(--ink-faint); font-style:italic; }
+  .ws-cursor{ display:inline-block; width:7px; height:14px; background:var(--cursor); vertical-align:-2px; animation:blink 1s steps(1) infinite; margin-left:2px;}
+  @keyframes lineIn{ to{ opacity:1; transform:translateY(0);} }
+  .ws-badge{
+    display:inline-flex; align-items:center; gap:6px; font-family:'JetBrains Mono', monospace;
+    font-size:11px; padding:3px 8px; border-radius:5px; margin-top:6px;
+    background:color-mix(in srgb, var(--added) 16%, transparent); color:var(--added);
+    opacity:0; animation:lineIn .4s ease forwards;
+  }
+
+  /* ---------- SECTION HEADERS ---------- */
+  .section{ padding:88px 0; border-top:1px solid var(--line); }
+  .section-head{ max-width:560px; margin-bottom:52px; }
+  .section-tag{
+    font-family:'JetBrains Mono', monospace; font-size:12px; color:var(--ink-faint);
+    text-transform:uppercase; letter-spacing:0.08em; margin-bottom:12px;
+  }
+  .section-tag::before{ content:"// "; color:var(--cursor-dim); }
+  h2{ font-family:'Space Grotesk', sans-serif; font-size:clamp(26px,3vw,36px); font-weight:600; letter-spacing:-0.02em; margin-bottom:14px; }
+  .section-head p{ color:var(--ink-soft); font-size:16px; line-height:1.6; }
+
+  /* ---------- SHOWCASE ---------- */
+  .showcase-card{
+    background:var(--card); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow);
+    display:grid; grid-template-columns:1fr 1fr; overflow:hidden;
+  }
+  .showcase-editor{ border-right:1px solid var(--line); }
+  .showcase-side{ padding:28px; display:flex; flex-direction:column; gap:16px; justify-content:center; }
+  .diff-stat{
+    display:flex; align-items:center; gap:10px; font-family:'JetBrains Mono', monospace; font-size:13px;
+  }
+  .diff-stat .plus{ color:var(--added); font-weight:600; }
+  .diff-stat .minus{ color:var(--removed); font-weight:600; }
+  .side-title{ font-family:'Space Grotesk', sans-serif; font-size:19px; font-weight:600; margin-bottom:4px; }
+  .side-desc{ color:var(--ink-soft); font-size:14.5px; line-height:1.6; }
+  .chip-row{ display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; }
+  .chip{
+    font-family:'JetBrains Mono', monospace; font-size:11.5px; color:var(--ink-soft);
+    border:1px solid var(--line); padding:4px 9px; border-radius:6px; background:var(--paper-2);
+  }
+
+  /* ---------- FEATURES ---------- */
+  .features-grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:1px; background:var(--line); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  .feature{
+    background:var(--card); padding:26px 22px; cursor:default; position:relative; overflow:hidden;
+    transition:background .25s ease;
+  }
+  .feature:hover{ background:var(--paper-2); }
+  .feature-glyph{
+    font-family:'JetBrains Mono', monospace; font-size:14px; font-weight:600; margin-bottom:16px;
+    width:30px; height:30px; border-radius:7px; display:flex; align-items:center; justify-content:center;
+  }
+  .feature h3{ font-family:'Space Grotesk', sans-serif; font-size:16.5px; font-weight:600; margin-bottom:8px; }
+  .feature p{ color:var(--ink-soft); font-size:13.8px; line-height:1.55; }
+  .feature-reveal{
+    margin-top:14px; font-family:'JetBrains Mono', monospace; font-size:11.5px;
+    max-height:0; opacity:0; overflow:hidden; transition:max-height .3s ease, opacity .3s ease, margin-top .3s ease;
+  }
+  .feature:hover .feature-reveal{ max-height:60px; opacity:1; }
+  .fg-understand{ background:color-mix(in srgb, #7DA6E8 20%, transparent); color:#7DA6E8; }
+  .fg-fix{ background:color-mix(in srgb, var(--removed) 18%, transparent); color:var(--removed); }
+  .fg-refactor{ background:color-mix(in srgb, var(--cursor) 18%, transparent); color:var(--cursor); }
+  .fg-generate{ background:color-mix(in srgb, var(--added) 18%, transparent); color:var(--added); }
+
+  /* ---------- FINAL CTA ---------- */
+  .final-cta{
+    text-align:center; padding:100px 0 90px; border-top:1px solid var(--line);
+  }
+  .final-cta h2{ margin-bottom:16px; }
+  .final-cta p{ color:var(--ink-soft); max-width:460px; margin:0 auto 34px; font-size:16px; }
+
+  /* ---------- FOOTER ---------- */
+  footer{ border-top:1px solid var(--line); padding:36px 0; }
+  .footer-row{ display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px; }
+  .footer-links{ display:flex; gap:22px; }
+  .footer-links a{ font-size:13px; color:var(--ink-faint); }
+  .footer-links a:hover{ color:var(--ink-soft); }
+  .footer-note{ font-size:12.5px; color:var(--ink-faint); font-family:'JetBrains Mono', monospace; }
+
+  /* easter egg toast */
+  .egg-toast{
+    position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(20px);
+    background:var(--card); border:1px solid var(--cursor-dim); color:var(--ink);
+    font-family:'JetBrains Mono', monospace; font-size:13px; padding:12px 18px; border-radius:9px;
+    box-shadow:var(--shadow); opacity:0; pointer-events:none; transition:all .35s ease; z-index:100;
+  }
+  .egg-toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+
+  @media (max-width:900px){
+    .navlinks{ display:none; }
+    .hero{ grid-template-columns:1fr; padding-top:56px; }
+    .features-grid{ grid-template-columns:1fr 1fr; }
+    .showcase-card{ grid-template-columns:1fr; }
+    .showcase-editor{ border-right:none; border-bottom:1px solid var(--line); }
+  }
+  @media (max-width:520px){
+    .features-grid{ grid-template-columns:1fr; }
+    .wrap{ padding:0 20px; }
+    .hero{ padding-top:44px; }
+    .ws-body{ font-size:12px; }
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    *{ animation-duration:0.001ms !important; animation-iteration-count:1 !important; transition-duration:0.001ms !important; }
+  }
+</style>
+</head>
+<body data-theme="dark">
+
+<header>
+  <nav>
+    <div class="logo"><span class="dot"></span>DevPilot</div>
+    <div class="navlinks">
+      <a href="#product">Product</a>
+      <a href="#features">Features</a>
+      <a href="#pricing">Pricing</a>
+    </div>
+    <div class="navright">
+      <button class="theme-toggle" id="themeToggle" aria-label="Toggle dark mode" title="Toggle theme">◐</button>
+      <a href="#" class="btn btn-ghost">Sign in</a>
+      <a href="#" class="btn btn-primary">Get started</a>
+    </div>
+  </nav>
+</header>
+
+<main class="wrap">
+
+  <!-- HERO -->
+  <section class="hero">
+    <div>
+      <div class="eyebrow">devpilot --init</div>
+      <h1>Your AI pair<br>programmer, <span class="accent">not</span><br>your autopilot.</h1>
+      <p class="sub">DevPilot reads your codebase, finds what's actually broken, and proposes real diffs — not walls of text you have to translate into code yourself.</p>
+      <div class="hero-ctas">
+        <a href="#" class="btn btn-primary btn-lg">Start building free →</a>
+        <a href="#product" class="btn btn-ghost btn-lg">See it in your editor</a>
+      </div>
+      <div class="hero-note">No credit card. Works with your existing repo in under 2 minutes.</div>
+    </div>
+
+    <div class="workspace" id="heroWorkspace">
+      <div class="ws-bar">
+        <span class="ws-dot"></span><span class="ws-dot"></span><span class="ws-dot"></span>
+        <span class="ws-file">src/auth/session.ts</span>
+      </div>
+      <div class="ws-body" id="wsBody"></div>
+    </div>
+  </section>
+
+  <!-- PRODUCT SHOWCASE -->
+  <section class="section" id="product">
+    <div class="section-head">
+      <div class="section-tag">the workflow</div>
+      <h2>Ask a question. Get a diff back.</h2>
+      <p>No chat window to babysit. DevPilot works inside the file, shows exactly what it's changing, and lets you accept or reject line by line.</p>
+    </div>
+
+    <div class="showcase-card">
+      <div class="showcase-editor">
+        <div class="ws-bar">
+          <span class="ws-dot"></span><span class="ws-dot"></span><span class="ws-dot"></span>
+          <span class="ws-file">utils/rateLimiter.py</span>
+        </div>
+        <div class="ws-body mono" style="min-height:220px;">
+<div class="ws-line" style="animation-delay:.05s"><span class="ws-num">14</span><span class="ws-code ws-comment"># before: no lock, race condition under load</span></div>
+<div class="ws-line ws-removed" style="animation-delay:.15s"><span class="ws-num">15</span><span class="ws-code">if self.tokens &gt; 0:</span></div>
+<div class="ws-line ws-removed" style="animation-delay:.25s"><span class="ws-num">16</span><span class="ws-code">    self.tokens -= 1</span></div>
+<div class="ws-line ws-added" style="animation-delay:.4s"><span class="ws-num">15</span><span class="ws-code">with self.lock:</span></div>
+<div class="ws-line ws-added" style="animation-delay:.5s"><span class="ws-num">16</span><span class="ws-code">    if self.tokens &gt; 0:</span></div>
+<div class="ws-line ws-added" style="animation-delay:.6s"><span class="ws-num">17</span><span class="ws-code">        self.tokens -= 1</span></div>
+<div class="ws-line" style="animation-delay:.75s"><span class="ws-num">18</span><span class="ws-code"></span></div>
+<div class="ws-line" style="animation-delay:.8s"><span class="ws-num"></span><span class="ws-badge" style="animation-delay:.85s">✓ thread-safe fix applied</span></div>
+        </div>
+      </div>
+      <div class="showcase-side">
+        <div>
+          <div class="side-title">Real diffs, not suggestions in prose</div>
+          <p class="side-desc">Every fix DevPilot proposes is a reviewable patch — same as a pull request from a teammate. You read it, edit it, or accept it as-is.</p>
+        </div>
+        <div class="diff-stat"><span class="plus">+3</span><span class="minus">−2</span><span style="color:var(--ink-faint)">changed in this fix</span></div>
+        <div class="chip-row">
+          <span class="chip">Python</span>
+          <span class="chip">TypeScript</span>
+          <span class="chip">Go</span>
+          <span class="chip">Rust</span>
+          <span class="chip">+12 more</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FEATURES -->
+  <section class="section" id="features">
+    <div class="section-head">
+      <div class="section-tag">what it does</div>
+      <h2>Four things, done properly</h2>
+      <p>Not a kitchen sink. DevPilot focuses on the parts of the workday that actually eat your time.</p>
+    </div>
+
+    <div class="features-grid">
+      <div class="feature">
+        <div class="feature-glyph fg-understand">?</div>
+        <h3>Understand code</h3>
+        <p>Ask "what does this function actually do" and get an answer grounded in your real call graph, not a guess.</p>
+        <div class="feature-reveal" style="color:var(--ink-faint)">&gt; explain resolveConflict()<br><span style="color:#7DA6E8">→ traces 3 call sites, 1 edge case</span></div>
+      </div>
+      <div class="feature">
+        <div class="feature-glyph fg-fix">×</div>
+        <h3>Fix bugs</h3>
+        <p>DevPilot reproduces the failure locally where it can, then proposes the smallest diff that resolves it.</p>
+        <div class="feature-reveal"><span class="removed" style="color:var(--removed)">- null check missing</span><br><span style="color:var(--added)">+ guard added, test passing</span></div>
+      </div>
+      <div class="feature">
+        <div class="feature-glyph fg-refactor">↻</div>
+        <h3>Refactor</h3>
+        <p>Extract, rename, and restructure across files with the confidence that references get updated everywhere.</p>
+        <div class="feature-reveal" style="color:var(--ink-faint)">&gt; extract to useSession()<br><span style="color:var(--cursor)">→ 6 files updated, 0 breaks</span></div>
+      </div>
+      <div class="feature">
+        <div class="feature-glyph fg-generate">+</div>
+        <h3>Generate</h3>
+        <p>Scaffold new modules, tests, or endpoints that already match your codebase's actual conventions.</p>
+        <div class="feature-reveal" style="color:var(--ink-faint)">&gt; add DELETE /sessions/:id<br><span style="color:var(--added)">→ route + test generated</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FINAL CTA -->
+  <section class="final-cta">
+    <h2>Stop context-switching to explain your own code.</h2>
+    <p>Connect a repo and get your first reviewed fix in the next five minutes.</p>
+    <a href="#" class="btn btn-primary btn-lg">Start building free →</a>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap footer-row">
+    <div class="logo" style="font-size:15px;"><span class="dot"></span>DevPilot</div>
+    <div class="footer-links">
+      <a href="#">Docs</a>
+      <a href="#">GitHub</a>
+      <a href="#">Changelog</a>
+      <a href="#">Contact</a>
+    </div>
+    <div class="footer-note">built by one developer, one commit at a time</div>
+  </div>
+</footer>
+
+<div class="egg-toast" id="eggToast">✓ konami accepted — here's a cookie 🍪 you have excellent taste in easter eggs</div>
+
+<script>
+  // theme toggle
+  const root = document.body;
+  const toggle = document.getElementById('themeToggle');
+  function setTheme(t){
+    root.setAttribute('data-theme', t);
+    toggle.textContent = t === 'dark' ? '◐' : '◑';
+    localStorage.setItem('devpilot-theme', t);
+  }
+  const saved = localStorage.getItem('devpilot-theme');
+  setTheme(saved === 'light' ? 'light' : 'dark');
+  toggle.addEventListener('click', () => {
+    setTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+  });
+
+  // hero terminal sequence — types a bug report, shows a diff fix
+  const wsBody = document.getElementById('wsBody');
+  const heroLines = [
+    {n:'1', c:'<span class="tok-kw">export function</span> <span class="tok-fn">createSession</span>(user) {', cls:''},
+    {n:'2', c:'  <span class="ws-comment">// bug: token never expires</span>', cls:''},
+    {n:'3', c:'  <span class="tok-kw">return</span> { token: sign(user), ttl: <span style="color:var(--removed)">null</span> }', cls:'ws-removed'},
+    {n:'3', c:'  <span class="tok-kw">return</span> { token: sign(user), ttl: <span style="color:var(--added)">3600</span> }', cls:'ws-added'},
+    {n:'4', c:'}', cls:''},
+  ];
+  function runHero(){
+    wsBody.innerHTML = '';
+    heroLines.forEach((l, i) => {
+      const row = document.createElement('div');
+      row.className = 'ws-line ' + l.cls;
+      row.style.animationDelay = (i*0.28)+'s';
+      row.innerHTML = `<span class="ws-num">${l.n}</span><span class="ws-code">${l.c}</span>`;
+      wsBody.appendChild(row);
+    });
+    const badge = document.createElement('div');
+    badge.className = 'ws-line';
+    badge.style.animationDelay = (heroLines.length*0.28 + 0.15)+'s';
+    badge.innerHTML = `<span class="ws-num"></span><span class="ws-badge" style="animation-delay:${(heroLines.length*0.28+0.2)}s">✓ session no longer leaks forever</span>`;
+    wsBody.appendChild(badge);
+  }
+  runHero();
+
+  // konami code easter egg
+  const seq = ['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight','b','a'];
+  let pos = 0;
+  const toast = document.getElementById('eggToast');
+  window.addEventListener('keydown', (e) => {
+    pos = (e.key === seq[pos]) ? pos+1 : (e.key === seq[0] ? 1 : 0);
+    if(pos === seq.length){
+      pos = 0;
+      toast.classList.add('show');
+      setTimeout(()=> toast.classList.remove('show'), 3200);
+    }
+  });
+
+  // scroll reveal for showcase + features
+  const revealTargets = document.querySelectorAll('.showcase-card, .features-grid');
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach(en => {
+      if(en.isIntersecting){
+        en.target.style.animation = 'lineIn .6s ease forwards';
+        io.unobserve(en.target);
+      }
+    });
+  }, {threshold:0.15});
+  revealTargets.forEach(t => { t.style.opacity=0; t.style.transform='translateY(14px)'; io.observe(t); });
+</script>
+
+</body>
+</html>
